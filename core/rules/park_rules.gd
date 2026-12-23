@@ -94,7 +94,7 @@ static func best_option(game: Game, pid: int, naturalist_tile: int) -> Dictionar
 static func best_site(game: Game, pid: int) -> Dictionary:
 	var best := {}
 	for city in game.state.cities_of(pid):
-		for tile in game.state.map.grid.tiles_in_radius(city.tile, 3):
+		for tile in game.state.map.grid.tiles_in_radius(city.tile, CityRules.work_radius(game)):
 			if game.state.map.owner_city[tile] != city.id or game.state.map.is_mountain(tile) \
 					or game.state.map.feature_def(tile).get("impassable", false):
 				continue

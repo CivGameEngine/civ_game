@@ -13,6 +13,10 @@ static func c(game: Game, key: String, default: Variant = 0) -> Variant:
 	return game.data.const_value(key, default)
 
 
+static func work_radius(game: Game) -> int:
+	return int(c(game, "city_work_radius"))
+
+
 # --- Основание города (ГДД 5.1) ----------------------------------------------------------
 
 ## Пустая строка — можно основать; иначе причина отказа.
@@ -75,9 +79,9 @@ static func found_city(game: Game, pid: int, tile: int) -> City:
 	map.improvement[tile] = ""
 	map.district[tile] = DistrictRules.CENTER
 	claim_tile(game, city, tile)
-	for nb in map.grid.neighbors(tile):
-		if map.owner_city[nb] < 0:
-			claim_tile(game, city, nb)
+	for nearby in map.grid.tiles_in_radius(tile, int(c(game, "city_initial_radius"))):
+		if map.owner_city[nearby] < 0:
+			claim_tile(game, city, nearby)
 	assign_citizens(game, city)
 	return city
 
@@ -294,11 +298,11 @@ static func turns_to_grow(game: Game, city: City) -> int:
 
 # --- Жители (ГДД 5.2, 23.3) -------------------------------------------------------------------
 
-## Клетки, которые город может обрабатывать: свои, в радиусе 3, не занятые другим городом.
+## Свои клетки в рабочем радиусе, доступные жителям.
 static func workable_tiles(game: Game, city: City) -> Array[int]:
 	var result: Array[int] = []
 	var map := game.state.map
-	var radius: int = int(c(game, "city_work_radius", 3))
+	var radius := work_radius(game)
 	var taken := {}
 	for cid in game.state.cities:
 		if cid != city.id:
@@ -777,7 +781,7 @@ static func border_cost(game: Game, k: int) -> float:
 		float(c(game, "border_cost_exp", 1.3)))
 
 
-## Клетки, на которые город может расшириться: ничьи, соседние с его территорией, в радиусе 5.
+## Ничьи клетки, соседние с территорией города в пределах его границ.
 static func border_candidates(game: Game, city: City) -> Array[int]:
 	var map := game.state.map
 	var result: Array[int] = []
@@ -801,7 +805,7 @@ static func border_tile_score(game: Game, city: City, tile: int) -> float:
 	var rid := map.resource[tile]
 	if rid != "" and Yields.resource_visible(game.data, rid, p):
 		score += 3.0 if game.data.resources[rid].get("class", "") != "bonus" else 1.5
-	score -= (map.grid.distance(city.tile, tile) - 1) * 1.5
+	score -= (map.grid.distance(city.tile, tile) - 1) * 0.75
 	return score
 
 
@@ -818,23 +822,28 @@ static func best_border_tile(game: Game, city: City) -> int:
 
 static func process_borders(game: Game, city: City, culture: float, events: Array) -> void:
 	city.culture_stored += culture
-	var cost := border_cost(game, city.border_tiles_acquired + 1)
+	# Цена растёт за освоенную площадь. Каждая новая клетка примыкает к владениям.
+	var batch := int(c(game, "border_tiles_per_growth"))
+	var cost := border_cost(game, city.border_tiles_acquired / batch + 1)
 	if city.culture_stored < cost:
 		return
-	var t := best_border_tile(game, city)
-	if t < 0:
-		return
-	city.culture_stored -= cost
-	city.border_tiles_acquired += 1
-	claim_tile(game, city, t)
-	events.append({"type": "border_grew", "city": city.id, "tile": t})
+	for index in batch:
+		var tile := best_border_tile(game, city)
+		if tile < 0:
+			break
+		if index == 0:
+			city.culture_stored -= cost
+		city.border_tiles_acquired += 1
+		claim_tile(game, city, tile)
+		events.append({"type": "border_grew", "city": city.id, "tile": tile})
 
 
 static func tile_purchase_cost(game: Game, city: City, tile: int) -> int:
 	var p := game.state.player(city.owner)
 	var dist := game.state.map.grid.distance(city.tile, tile)
 	var known := p.known_techs.size() + p.known_civics.size()
-	var cost := float(c(game, "tile_buy_base", 50)) * (1.0 + float(c(game, "tile_buy_per_distance", 0.5)) * (dist - 1)) \
+	var extra := maxi(0, dist - int(c(game, "city_initial_radius")))
+	var cost := float(c(game, "tile_buy_base", 50)) * (1.0 + float(c(game, "tile_buy_per_distance")) * extra) \
 		* (1.0 + float(c(game, "tile_buy_per_known", 0.02)) * known)
 	var discount := GovernmentRules.sum_effect(game, city.owner, "tile_discount")
 	return int(roundf(cost * speed_mult(game) * clampf(1.0 - discount, 0.0, 1.0)))
@@ -844,7 +853,7 @@ static func tile_purchase_error(game: Game, city: City, tile: int) -> String:
 	var map := game.state.map
 	if map.owner_city[tile] >= 0:
 		return "Клетка уже кому-то принадлежит"
-	if map.grid.distance(city.tile, tile) > int(c(game, "city_work_radius", 3)):
+	if map.grid.distance(city.tile, tile) > work_radius(game):
 		return "Слишком далеко от города"
 	var adjacent := false
 	for nb in map.grid.neighbors(tile):

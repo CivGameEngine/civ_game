@@ -33,7 +33,7 @@ func test_found_city() -> void:
 	check(city.is_capital)
 	check(city.has_building("PALACE"))
 	check_eq(city.name, "Рим")
-	check_eq(CityRules.owned_tiles(g, city).size(), 7)
+	check_eq(CityRules.owned_tiles(g, city).size(), 19)
 	check(g.state.units.is_empty(), "поселенец израсходован")
 	check_eq(city.worked_tiles.size(), 1)
 
@@ -43,11 +43,10 @@ func test_found_too_close() -> void:
 	var g: Game = r[0]
 	var city: City = r[1]
 	var grid: HexGrid = r[2]
-	var near := grid.index_of(11, 6)
-	check(CityRules.found_city_error(g, 0, near) != "", "3 клетки — слишком близко")
-	var far := grid.index_of(12, 6)
-	check_eq(grid.distance(city.tile, far), 4)
-	# Клетка в 4 от столицы, но не наша территория — можно.
+	var near := grid.index_of(15, 6)
+	check(CityRules.found_city_error(g, 0, near) != "", "7 клеток — слишком близко")
+	var far := grid.index_of(16, 6)
+	check_eq(grid.distance(city.tile, far), 8)
 	check_eq(CityRules.found_city_error(g, 0, far), "")
 
 
@@ -133,11 +132,11 @@ func test_borders_grow() -> void:
 	var city: City = r[1]
 	city.queue = [{"kind": "building", "id": "MONUMENT"}]
 	var before := CityRules.owned_tiles(g, city).size()
-	# 1.3 🎭/ход; первая клетка стоит ~20.3.
+	# 1.3 🎭/ход, первое расширение стоит ~20.3.
 	for t in 16:
 		g.apply_action({"type": "end_turn", "force": true})
-	check_eq(CityRules.owned_tiles(g, city).size(), before + 1)
-	check_eq(city.border_tiles_acquired, 1)
+	check_eq(CityRules.owned_tiles(g, city).size(), before + 4)
+	check_eq(city.border_tiles_acquired, 4)
 
 
 func test_buy_tile() -> void:
@@ -145,17 +144,41 @@ func test_buy_tile() -> void:
 	var g: Game = r[0]
 	var city: City = r[1]
 	var grid: HexGrid = r[2]
-	var t := grid.index_of(10, 6)
-	check_eq(grid.distance(city.tile, t), 2)
+	var t := grid.index_of(12, 6)
+	CityRules.claim_tile(g, city, grid.index_of(11, 6))
+	check_eq(grid.distance(city.tile, t), 4)
 	g.state.player(0).treasury = 200.0
 	var cost := CityRules.tile_purchase_cost(g, city, t)
-	check_eq(cost, 75, "50 × (1 + 0.5 × 1)")
+	check_eq(cost, 75, "50 × (1 + 0.25 × 2)")
 	g.apply_action({"type": "buy_tile", "city": city.id, "tile": t})
 	check_eq(g.state.map.owner_city[t], city.id)
 	check_near(g.state.player(0).treasury, 125.0)
 	var far := grid.index_of(14, 6)
 	var ev := g.apply_action({"type": "buy_tile", "city": city.id, "tile": far})
 	check_eq(ev[0]["type"], "error")
+
+
+func test_work_radius_and_outer_border() -> void:
+	var r := _city_game()
+	var g: Game = r[0]
+	var city: City = r[1]
+	var grid: HexGrid = r[2]
+	g.state.player(0).treasury = 1000
+	for distance in range(3, 7):
+		var tile := grid.index_of(8 + distance, 6)
+		var events := g.apply_action({"type": "buy_tile", "city": city.id, "tile": tile})
+		check_eq(events[0]["type"], "border_grew")
+		check(CityRules.workable_tiles(g, city).has(tile))
+	var outer := grid.index_of(15, 6)
+	check(CityRules.tile_purchase_error(g, city, outer) != "")
+	for distance in range(7, 11):
+		var tile := grid.index_of(8 + distance, 6)
+		check(CityRules.border_candidates(g, city).has(tile))
+		CityRules.claim_tile(g, city, tile)
+	check(not CityRules.workable_tiles(g, city).has(outer))
+	check(not CityRules.border_candidates(g, city).has(grid.index_of(19, 6)))
+	Visibility.recompute(g, 0)
+	check(g.state.player(0).is_visible(grid.index_of(18, 6)))
 
 
 func test_research_and_overflow() -> void:

@@ -666,17 +666,18 @@ func _act_move_unit(action: Dictionary, events: Array) -> void:
 		events.append(_error("Туда нельзя пройти"))
 		return
 	u.orders = {"type": "move", "target": target}
-	_continue_move(u, events)
+	_continue_move(u, events, path)
 
 
-## Продвигает юнит по приказу «move» столько, сколько позволяют ОД в этот ход.
-## Путь пересчитывается на каждом шаге: туман мог открыть препятствия.
-func _continue_move(u: Unit, events: Array) -> void:
+## После каждого шага туман может открыть препятствие. Начальный путь уже проверен при выдаче приказа.
+func _continue_move(u: Unit, events: Array, path: Array[Pathfinder.Step] = []) -> void:
 	if u.orders.get("type", "") != "move":
 		return
 	var target: int = u.orders["target"]
+	var first_step := true
 	while u.moves_left > 0.0 and u.tile != target:
-		var path := Pathfinder.find_path(self, u, target)
+		if path.is_empty():
+			path = Pathfinder.find_path(self, u, target)
 		if path.is_empty():
 			u.orders = {}
 			events.append({"type": "unit_blocked", "unit": u.id})
@@ -696,15 +697,33 @@ func _continue_move(u: Unit, events: Array) -> void:
 				u.orders = {}
 				events.append({"type": "unit_blocked", "unit": u.id})
 			return
+		# В уже разведанном тумане на пути может обнаружиться чужой отряд.
+		var fog_ahead := false
+		for step in path:
+			if step.turn > 0:
+				break
+			if not state.player(u.owner).is_visible(step.tile):
+				fog_ahead = true
+				break
 		var from := u.tile
 		u.tile = next.tile
 		u.moves_left = left
 		u.acted = true
 		u.fortify_turns = 0
 		events.append({"type": "unit_moved", "unit": u.id, "from": from, "to": u.tile})
+		var prior_events := events.size()
 		on_unit_entered(u, events)
-		if Visibility.recompute(self, u.owner):
+		# Награда за поселение может добавить ещё одного наблюдателя.
+		var triggered := events.size() != prior_events
+		var newly := Visibility.recompute(self, u.owner) if first_step or triggered \
+			else Visibility.move_observer(self, u, from)
+		first_step = false
+		if newly:
 			events.append({"type": "fog_changed", "player": u.owner})
+		if fog_ahead or newly or triggered or not is_equal_approx(left, next.moves_left):
+			path = []
+		else:
+			path.pop_front()
 	if u.tile == target:
 		u.orders = {}
 

@@ -610,9 +610,9 @@ static func process_round(game: Game) -> void:
 		var extra := enhancer(game, rid)
 		var power := float(cfg(game, "holy_city_natural_pressure")) if int(game.state.religions.get(rid, {}).get("holy_city", -1)) == source.id else float(cfg(game, "natural_pressure"))
 		power += float(extra.get("natural_pressure_bonus", 0.0))
-		for tile in game.state.map.grid.tiles_in_radius(source.tile, int(cfg(game, "pressure_radius")) + int(extra.get("radius_bonus", 0))):
-			var target := game.state.city_at(tile)
-			if target != null:
+		var radius := int(cfg(game, "pressure_radius")) + int(extra.get("radius_bonus", 0))
+		for target in game.state.cities.values():
+			if game.state.map.grid.distance(source.tile, target.tile) <= radius:
 				var key := "%d:%s" % [target.id, rid]
 				increments[key] = float(increments.get(key, 0.0)) + power
 	for key in increments:

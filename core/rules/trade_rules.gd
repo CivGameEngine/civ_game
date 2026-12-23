@@ -1,6 +1,6 @@
 class_name TradeRules
 extends RefCounted
-## Маршрут хранится у торговца. За ход он проходит одну клетку и возвращается в город отправления.
+## Скорость и длительность закрепляются при отправке торговца. Маршрут заканчивается дома.
 
 
 static func capacity(game: Game, pid: int) -> int:
@@ -72,10 +72,12 @@ static func plan(game: Game, origin: City, destination: City) -> Dictionary:
 			path = sea_path
 	if path.is_empty():
 		return {}
-	var round_trip := 2 * (path.size() - 1)
+	var steps := int(game.data.unit_def(game.data.trade["trader"])["moves"])
+	var round_trip := ceili(2.0 * (path.size() - 1) / steps)
 	var minimum := ceili(float(game.data.trade["minimum_turns"]) * CityRules.speed_mult(game))
 	var turns := maxi(1, ceili(float(minimum) / round_trip)) * round_trip
-	return {"origin": origin.id, "destination": destination.id, "path": path, "elapsed": 0, "turns": turns}
+	return {"origin": origin.id, "destination": destination.id, "path": path,
+		"elapsed": 0, "turns": turns, "steps_per_turn": steps}
 
 
 ## Поиск в ширину по разведанным клеткам. Свой торговый пост начинает новый участок пути.
@@ -219,12 +221,16 @@ static func advance(game: Game, pid: int, events: Array) -> void:
 		var path: Array = route["path"]
 		var span := path.size() - 1
 		var elapsed := int(route["elapsed"]) + 1
-		var offset := elapsed % (2 * span)
-		var from := unit.tile
-		unit.tile = int(path[mini(offset, 2 * span - offset)])
+		# В прежних сохранениях торговец проходил одну клетку в ход.
+		var steps := int(route.get("steps_per_turn", 1))
+		var round_trip := ceili(2.0 * span / steps)
+		var start := ((elapsed - 1) % round_trip) * steps
+		for offset in range(start + 1, mini(start + steps, 2 * span) + 1):
+			var from := unit.tile
+			unit.tile = int(path[mini(offset, 2 * span - offset)])
+			events.append({"type": "unit_moved", "unit": unit.id, "from": from, "to": unit.tile})
+			_build_road(game, pid, from, unit.tile, events)
 		route["elapsed"] = elapsed
-		events.append({"type": "unit_moved", "unit": unit.id, "from": from, "to": unit.tile})
-		_build_road(game, pid, from, unit.tile, events)
 		if elapsed == int(route["turns"]):
 			var destination := game.state.city(int(route["destination"]))
 			if not destination.trade_posts.has(pid):

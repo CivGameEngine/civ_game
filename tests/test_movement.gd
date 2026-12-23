@@ -3,36 +3,37 @@ extends TestCase
 
 
 func _setup() -> Array:
-	var g := blank_game()
+	var g := blank_game(36, 12)
 	var grid := g.state.map.grid
 	var start := grid.index_of(5, 6)
 	var u := g.state.add_unit(0, "WARRIOR", start)
-	u.moves_left = 2.0
+	u.moves_left = Movement.max_moves(g, u)
 	for p in g.state.players:
 		Visibility.recompute(g, p.id)
 	return [g, u, grid]
 
 
-func test_open_ground_two_steps() -> void:
+func test_open_ground_six_steps() -> void:
 	var r := _setup()
 	var g: Game = r[0]
 	var u: Unit = r[1]
 	var grid: HexGrid = r[2]
-	var target := grid.index_of(7, 6)
+	var target := grid.index_of(11, 6)
 	var path := Pathfinder.find_path(g, u, target)
-	check_eq(path.size(), 2)
-	check_eq(path[1].turn, 0, "2 клетки по лугу — за один ход")
+	check_eq(path.size(), 6)
+	check_eq(path[-1].turn, 0, "6 клеток по лугу — за один ход")
 	g.apply_action({"type": "move_unit", "unit": u.id, "target": target})
 	check_eq(u.tile, target)
 	check_near(u.moves_left, 0.0)
 
 
 func test_full_moves_exception() -> void:
-	# Холмы+лес стоят 3 ОД, у воина 2 — с полным запасом войти можно.
+	# У свободного торговца 2 ОД. В лес на холме можно войти с полным запасом.
 	var r := _setup()
 	var g: Game = r[0]
-	var u: Unit = r[1]
 	var grid: HexGrid = r[2]
+	var u := g.state.add_unit(0, "TRADER", grid.index_of(5, 6))
+	check_near(Movement.max_moves(g, u), 2.0)
 	var t := grid.index_of(6, 6)
 	g.state.map.relief[t] = GameMap.RELIEF_HILLS
 	g.state.map.feature[t] = "WOODS"
@@ -79,18 +80,59 @@ func test_multi_turn_path_and_orders() -> void:
 	var g: Game = r[0]
 	var u: Unit = r[1]
 	var grid: HexGrid = r[2]
-	var target := grid.index_of(11, 6)   # 6 клеток = 3 хода
+	var target := grid.index_of(19, 6)
 	var path := Pathfinder.find_path(g, u, target)
-	check_eq(path.size(), 6)
+	check_eq(path.size(), 14)
 	check_eq(path[-1].turn, 2)
 	g.apply_action({"type": "move_unit", "unit": u.id, "target": target})
-	check_eq(grid.distance(u.tile, target), 4)
+	check_eq(grid.distance(u.tile, target), 8)
 	check_eq(u.orders.get("target", -1), target, "приказ сохранён")
 	g.apply_action({"type": "end_turn"})   # ИИ (игрок 1) ходит сам
 	check_eq(grid.distance(u.tile, target), 2, "продолжил путь в начале хода")
 	g.apply_action({"type": "end_turn"})
 	check_eq(u.tile, target)
 	check(u.orders.is_empty())
+
+
+func test_wait_before_expensive_step_across_seam() -> void:
+	var g := blank_game(24, 10)
+	var grid := g.state.map.grid
+	var u := g.state.add_unit(0, "WARRIOR", grid.index_of(20, 5))
+	u.moves_left = Movement.max_moves(g, u)
+	g.state.player(0).revealed.fill(Player.FOG_REVEALED)
+	var target := grid.index_of(2, 5)
+	g.state.map.feature[target] = "WOODS"
+	var path := Pathfinder.find_path(g, u, target)
+	check_eq(path.size(), 6)
+	check_eq(path[-1].turn, 1)
+	check_near(path[-1].moves_left, 4.0)
+	g.apply_action({"type": "move_unit", "unit": u.id, "target": target})
+	check_eq(u.tile, grid.index_of(1, 5))
+	check_near(u.moves_left, 1.0)
+	var loaded := SaveLoad.from_dict(g.data, g.state.to_dict())
+	loaded.apply_action({"type": "end_turn", "force": true})
+	var restored := loaded.state.unit(u.id)
+	check_eq(restored.tile, target)
+	check_near(restored.moves_left, 4.0)
+	check(restored.orders.is_empty())
+
+
+func test_detour_around_unit_in_explored_fog() -> void:
+	var r := _setup()
+	var g: Game = r[0]
+	var u: Unit = r[1]
+	var grid: HexGrid = r[2]
+	var blocker := grid.index_of(10, 6)
+	var target := grid.index_of(11, 6)
+	g.state.player(0).revealed.fill(Player.FOG_REVEALED)
+	g.state.add_unit(1, "WARRIOR", blocker)
+	check(not g.state.player(0).is_visible(blocker))
+	check_eq(Pathfinder.find_path(g, u, target).size(), 6)
+	g.apply_action({"type": "move_unit", "unit": u.id, "target": target})
+	check_near(u.moves_left, 0.0)
+	check_eq(grid.distance(u.tile, target), 1)
+	check(u.tile != blocker)
+	check_eq(u.orders.get("target", -1), target)
 
 
 func test_zoc_stops_movement() -> void:

@@ -95,6 +95,8 @@ static func promote(game: Game, u: Unit, promo: String, events: Array) -> void:
 	u.moves_left = 0.0
 	u.acted = true
 	events.append({"type": "unit_promoted", "unit": u.id, "promotion": promo})
+	if Visibility.recompute(game, u.owner):
+		events.append({"type": "fog_changed", "player": u.owner})
 
 
 ## Во что модернизируется юнит: ближайший открытый в линии (можно перепрыгнуть ступени).

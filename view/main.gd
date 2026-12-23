@@ -368,7 +368,8 @@ func _update_hover() -> void:
 				hud.show_wonder_preview(selected_city, placing_district.substr(7), tile)
 			else:
 				hud.show_district_preview(selected_city, placing_district, tile)
-		if selected != null and tile >= 0 and game.state.unit(selected.id) != null and Combat.can_attack(game, selected):
+		if selected != null and tile >= 0 and _viewer().is_visible(tile) \
+				and game.state.unit(selected.id) != null and Combat.can_attack(game, selected):
 			var tgt := Combat.target_at(game, selected.owner, tile)
 			if tgt["kind"] == "unit" or tgt["kind"] == "city":
 				hud.show_combat_preview(Combat.preview(game, selected, tile), Combat.attack_error(game, selected, tile))
@@ -448,7 +449,7 @@ func _click_tile(tile: int) -> void:
 		return
 	# В режиме города щелчок по ничьей клетке рядом — покупка.
 	if selected_city != null and game.state.map.owner_city[tile] < 0 \
-			and game.state.map.grid.distance(selected_city.tile, tile) <= 3:
+			and game.state.map.grid.distance(selected_city.tile, tile) <= CityRules.work_radius(game):
 		act({"type": "buy_tile", "city": selected_city.id, "tile": tile})
 		return
 	var city := game.state.city_at(tile)
@@ -521,7 +522,7 @@ func _move_selected(tile: int) -> void:
 		_select(null)
 		return
 	var tgt := Combat.target_at(game, selected.owner, tile)
-	if tgt["kind"] != "" and tgt["kind"] != "camp" and Combat.can_attack(game, selected):
+	if _viewer().is_visible(tile) and tgt["kind"] != "" and tgt["kind"] != "camp" and Combat.can_attack(game, selected):
 		var err := Combat.attack_error(game, selected, tile)
 		if err == "":
 			act({"type": "attack", "unit": selected.id, "target": tile})

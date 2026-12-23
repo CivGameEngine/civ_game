@@ -609,7 +609,8 @@ func _choose_start_positions() -> void:
 			scored.append([s + rng.randf() * 2.0, i])
 	scored.sort_custom(func(a, b): return a[0] > b[0])
 	var min_dist: int = int(data.const_value("start_min_capital_distance", 9))
-	while min_dist >= 4:
+	var city_min := int(data.const_value("city_min_distance"))
+	while min_dist >= city_min:
 		start_positions = PackedInt32Array()
 		for entry in scored:
 			var tile: int = entry[1]

@@ -160,11 +160,11 @@ func test_passage_is_one_way_and_expiry_relocates_unit() -> void:
 	var grid := g.state.map.grid
 	var own := CityRules.found_city(g, 0, grid.index_of(4, 6))
 	var host := CityRules.found_city(g, 1, grid.index_of(12, 6))
-	var outside := grid.index_of(10, 6)
-	var inside := grid.index_of(11, 6)
+	var outside := grid.index_of(9, 6)
+	var inside := grid.index_of(10, 6)
 	var visitor := g.state.add_unit(0, "WARRIOR", outside)
 	visitor.moves_left = 2.0
-	var other := g.state.add_unit(1, "WARRIOR", grid.index_of(6, 6))
+	var other := g.state.add_unit(1, "WARRIOR", grid.index_of(7, 6))
 	other.moves_left = 2.0
 	check(Pathfinder.find_path(g, visitor, inside).is_empty())
 	_offer(g, "passage")

@@ -9,7 +9,7 @@
   "theological_apostle_strength": 110,
   "theological_inquisitor_strength": 75,
   "inquisitor_home_bonus": 35,
-  "theological_pressure_radius": 10,
+  "theological_pressure_radius": 20,
   "theological_victory_pressure": 250,
   "prophet_points": 20,
   "prophet_points_per_holy_site_tier": 1,
@@ -20,7 +20,7 @@
   "new_city_pressure": 400,
   "natural_pressure": 1,
   "holy_city_natural_pressure": 3,
-  "pressure_radius": 10,
+  "pressure_radius": 20,
   "religion_dependency_cap": 25,
   "religion_dependency_step": 2,
   "religion_majority_rounds": 3,
@@ -48,7 +48,7 @@
     {"id": "SYNAGOGUE", "name": "Синагога", "text": "+2 золота в городе со Священным местом II", "yield": "gold", "amount": 2}
   ],
   "enhancer_beliefs": [
-    {"id": "SCRIPTURE", "name": "Священные тексты", "text": "+2 клетки к дальности естественного религиозного давления", "radius_bonus": 2},
+    {"id": "SCRIPTURE", "name": "Священные тексты", "text": "+4 клетки к дальности естественного религиозного давления", "radius_bonus": 4},
     {"id": "PREACHERS", "name": "Проповедники", "text": "+50% давления от миссионеров и апостолов", "spread_multiplier": 1.5},
     {"id": "TRADITION", "name": "Устная традиция", "text": "+1 естественного давления от каждого города", "natural_pressure_bonus": 1},
     {"id": "ORDERS", "name": "Религиозные ордена", "text": "−15% стоимости миссионеров и апостолов за веру", "faith_cost_multiplier": 0.85}

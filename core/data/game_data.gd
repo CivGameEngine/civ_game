@@ -215,6 +215,14 @@ func game_speed(id: String) -> Dictionary:
 ## Возвращает список найденных проблем; пустой список = данные корректны.
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray(load_errors)
+	for key in ["city_min_distance", "city_initial_radius", "city_work_radius", "city_border_radius",
+			"border_tiles_per_growth", "ai_settle_radius", "ai_explore_radius", "ai_city_threat_radius",
+			"ai_reinforcement_radius", "ai_retreat_radius"]:
+		if int(const_value(key, 0)) <= 0:
+			errors.append("Некорректный параметр карты %s" % key)
+	if int(const_value("city_initial_radius", 0)) > int(const_value("city_work_radius", 0)) \
+			or int(const_value("city_work_radius", 0)) > int(const_value("city_border_radius", 0)):
+		errors.append("Проверьте начальный, рабочий и предельный радиусы города")
 	for rid in resources:
 		var r: Dictionary = resources[rid]
 		if r.has("reveal_tech") and not techs.has(r["reveal_tech"]):
@@ -232,6 +240,8 @@ func validate() -> PackedStringArray:
 				errors.append("Особенность %s: нет ландшафта %s" % [fid, tid])
 	for uid in units:
 		var u: Dictionary = units[uid]
+		if int(u.get("moves", 0)) <= 0 or int(u.get("sight", const_value("unit_default_sight"))) <= 0:
+			errors.append("Юнит %s: неверное движение или обзор" % uid)
 		if not unit_classes.has(u.get("class", "")):
 			errors.append("Юнит %s: нет класса %s" % [uid, u.get("class", "")])
 		if u.has("tech") and not techs.has(u["tech"]):

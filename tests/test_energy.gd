@@ -13,9 +13,9 @@ func test_fuel_regional_power_blackout_and_save() -> void:
 	var game := blank_game(30, 14, 2)
 	var grid := game.state.map.grid
 	var source := CityRules.found_city(game, 0, grid.index_of(6, 6))
-	var client := CityRules.found_city(game, 0, grid.index_of(12, 6))
+	var client := CityRules.found_city(game, 0, grid.index_of(19, 6))
 	var plant_tile := grid.index_of(7, 6)
-	var campus_tile := grid.index_of(13, 6)
+	var campus_tile := grid.index_of(20, 6)
 	var plant := _district(game, source, "INDUSTRIAL_ZONE", 4, plant_tile)
 	_district(game, client, "CAMPUS", 3, campus_tile)
 	var player := game.state.player(0)

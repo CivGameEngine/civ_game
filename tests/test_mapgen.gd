@@ -63,7 +63,7 @@ func test_start_positions() -> void:
 		check(s.map.has_fresh_water(a) or s.map.is_coastal_land(a), "вода у старта")
 		for b in s.start_positions:
 			if a != b:
-				check(s.map.grid.distance(a, b) >= 4, "столицы не вплотную")
+				check(s.map.grid.distance(a, b) >= 18, "выдержана целевая дистанция между стартами")
 
 
 func test_start_units() -> void:

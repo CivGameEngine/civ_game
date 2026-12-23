@@ -5,9 +5,6 @@ extends RefCounted
 ##
 ## ИИ действует только через Game.apply_action — как и игрок.
 
-const SETTLE_RADIUS := 8
-const EXPLORE_RADIUS := 8
-
 
 static func take_turn(game: Game, pid: int) -> void:
 	if not game.state.result.is_empty():
@@ -421,12 +418,14 @@ static func settle_score(game: Game, pid: int, tile: int) -> float:
 	var map := game.state.map
 	var p := game.state.player(pid)
 	var score := 0.0
-	for t in map.grid.tiles_in_radius(tile, 3):
+	var radius := CityRules.work_radius(game)
+	var inner := int(game.data.const_value("city_initial_radius"))
+	for t in map.grid.tiles_in_radius(tile, radius):
 		if not p.is_revealed(t):
 			score += 1.0
 			continue
 		var d := map.grid.distance(tile, t)
-		var w := 1.0 if d <= 1 else (0.7 if d == 2 else 0.4)
+		var w := 1.0 if d <= inner else (0.7 if d <= 2 * inner else 0.4)
 		var y := Yields.tile_yields(map, game.data, t, p)
 		score += (float(y.get("food", 0)) + float(y.get("production", 0)) + float(y.get("gold", 0)) * 0.5
 			+ (float(y.get("science", 0)) + float(y.get("culture", 0)) + float(y.get("faith", 0))) * 0.7) * w
@@ -438,18 +437,20 @@ static func settle_score(game: Game, pid: int, tile: int) -> float:
 		var rid := map.resource[t]
 		if rid != "" and Yields.resource_visible(game.data, rid, p) and game.data.resources[rid]["class"] != "bonus":
 			score += 3.0
+	# Нормируем к прежним 37 клеткам (радиус 3), сохраняя вес пресной воды и пути.
+	score *= 37.0 / (1 + 3 * radius * (radius + 1))
 	if map.has_fresh_water(tile):
 		score += 12.0
 	elif map.is_coastal_land(tile):
 		score += 6.0
 	if map.is_hills(tile):
 		score += 2.0
-	# Идеальная дистанция до своих городов — 4–6 клеток.
+	var preferred := 2 * radius
 	var nearest := 99
 	for city in game.state.cities_of(pid):
 		nearest = mini(nearest, map.grid.distance(city.tile, tile))
-	if nearest < 99 and nearest > 6:
-		score -= (nearest - 6) * 4.0
+	if nearest < 99 and nearest > preferred:
+		score -= (nearest - preferred) * 2.0
 	return score
 
 
@@ -457,7 +458,7 @@ static func _handle_settler(game: Game, u: Unit) -> void:
 	if u.moves_left <= 0.0:
 		return
 	# Под угрозой закрепляемся на подходящем месте или отступаем.
-	if not _enemies_near(game, u.owner, u.tile, 2).is_empty():
+	if not _enemies_near(game, u.owner, u.tile, Visibility.unit_sight(game, u)).is_empty():
 		if CityRules.found_city_error(game, u.owner, u.tile) == "":
 			game.apply_action({"type": "found_city", "unit": u.id})
 			return
@@ -469,21 +470,25 @@ static func _handle_settler(game: Game, u: Unit) -> void:
 	var here := settle_score(game, u.owner, u.tile)
 	var best := u.tile
 	var best_score := here
-	for t in map.grid.tiles_in_radius(u.tile, SETTLE_RADIUS):
+	for t in map.grid.tiles_in_radius(u.tile, int(game.data.const_value("ai_settle_radius"))):
 		if not game.state.player(u.owner).is_revealed(t):
 			continue
 		# Дальние клетки должны быть заметно лучше: время тоже ценно.
-		var s := settle_score(game, u.owner, t) - map.grid.distance(u.tile, t) * 1.5
+		var s := settle_score(game, u.owner, t) - map.grid.distance(u.tile, t) * 0.75
 		if s > best_score:
 			best_score = s
 			best = t
 	if best == u.tile and here > -INF:
 		game.apply_action({"type": "found_city", "unit": u.id})
 		return
-	if best != u.tile:
+	# После уплотнения сетки ближайшее допустимое место может быть за границей обзора.
+	if best_score == -INF:
+		best = _explore_target(game, u)
+	if best >= 0 and best != u.tile:
 		if u.orders.get("target", -1) != best:
 			game.apply_action({"type": "move_unit", "unit": u.id, "target": best})
-		if game.state.unit(u.id) != null and u.tile == best and u.moves_left > 0.0:
+		if game.state.unit(u.id) != null and u.tile == best and u.moves_left > 0.0 \
+				and CityRules.found_city_error(game, u.owner, u.tile) == "":
 			game.apply_action({"type": "found_city", "unit": u.id})
 	else:
 		game.apply_action({"type": "skip_unit", "unit": u.id})
@@ -611,9 +616,10 @@ static func _best_combat_unit(game: Game, city: City) -> String:
 
 static func _choose_production(game: Game, city: City) -> void:
 	var pid := city.owner
-	if _science_production(game, city):
-		return
-	if _enemies_near(game, pid, city.tile, 5).is_empty():
+	var threatened := not _city_threats(game, city).is_empty()
+	if not threatened:
+		if _science_production(game, city):
+			return
 		for wonder_id in game.data.wonder_ids:
 			if WonderRules.type_error(game, city, wonder_id) != "":
 				continue
@@ -622,7 +628,7 @@ static func _choose_production(game: Game, city: City) -> void:
 				game.apply_action({"type": "set_production", "city": city.id,
 					"kind": "wonder", "id": wonder_id, "tile": tiles[0]})
 				return
-	if CultureRules.commission_error(game, city) == "" and _enemies_near(game, pid, city.tile, 5).is_empty():
+	if not threatened and CultureRules.commission_error(game, city) == "":
 		game.apply_action({"type": "set_production", "city": city.id,
 			"kind": "cultural_project", "id": "GREAT_WORK"})
 		return
@@ -639,7 +645,6 @@ static func _choose_production(game: Game, city: City) -> void:
 		if Movement.layer(game, u.type) == "COMBAT":
 			garrisoned = true
 	var combat := _best_combat_unit(game, city)
-	var threatened := not _enemies_near(game, pid, city.tile, 5).is_empty()
 	if threatened and combat != "":
 		candidates.append({"kind": "unit", "id": combat})
 		candidates.append({"kind": "building", "id": "ANCIENT_WALLS"})
@@ -788,8 +793,6 @@ static func _handle_rock_band(game: Game, unit: Unit) -> void:
 static func _science_production(game: Game, city: City) -> bool:
 	var pid := city.owner
 	if not game.state.player(pid).has_tech("ROCKETRY"):
-		return false
-	if not _enemies_near(game, pid, city.tile, 5).is_empty():
 		return false
 	if ScienceRules.has_spaceport(game, city):
 		for project_id in game.data.science_project_ids:
@@ -1045,7 +1048,7 @@ static func _explore_target(game: Game, u: Unit) -> int:
 	var grid := game.state.map.grid
 	var best := -1
 	var best_score := -INF
-	for t in grid.tiles_in_radius(u.tile, EXPLORE_RADIUS):
+	for t in grid.tiles_in_radius(u.tile, int(game.data.const_value("ai_explore_radius"))):
 		if t == u.tile or not p.is_revealed(t) or not Movement.can_stand(game, u, t):
 			continue
 		var unknown := 0
@@ -1062,6 +1065,10 @@ static func _explore_target(game: Game, u: Unit) -> int:
 
 
 # --- Тактика (ГДД 23.10, упрощённо) ----------------------------------------------------------------
+
+static func _city_threats(game: Game, city: City) -> Array[Unit]:
+	return _enemies_near(game, city.owner, city.tile, int(game.data.const_value("ai_city_threat_radius")))
+
 
 static func _enemies_near(game: Game, pid: int, tile: int, radius: int) -> Array[Unit]:
 	var result: Array[Unit] = []
@@ -1119,7 +1126,7 @@ static func _tactical(game: Game, pid: int) -> void:
 	# Повышения.
 	for u in s.units_of(pid):
 		var promos := Combat.available_promotions(game, u)
-		if not promos.is_empty() and u.moves_left > 0.0 and _enemies_near(game, pid, u.tile, 2).is_empty():
+		if not promos.is_empty() and u.moves_left > 0.0 and _enemies_near(game, pid, u.tile, Visibility.unit_sight(game, u)).is_empty():
 			game.apply_action({"type": "promote", "unit": u.id, "promotion": promos[0]})
 	# Атаки: сначала дальнобойные, затем ближний бой.
 	var attackers: Array[Unit] = []
@@ -1166,7 +1173,7 @@ static func _tactical(game: Game, pid: int) -> void:
 	for u in s.units_of(pid):
 		if s.unit(u.id) == null or u.moves_left <= 0.0 or Movement.layer(game, u.type) != "COMBAT":
 			continue
-		var near := _enemies_near(game, pid, u.tile, 3)
+		var near := _enemies_near(game, pid, u.tile, int(game.data.const_value("ai_retreat_radius")))
 		if u.hp < 40 and not near.is_empty():
 			var home := _nearest_own_city(game, pid, u.tile)
 			if home != null and home.tile != u.tile:
@@ -1175,8 +1182,9 @@ static func _tactical(game: Game, pid: int) -> void:
 				game.apply_action({"type": "fortify", "unit": u.id})
 			continue
 		for city in s.cities_of(pid):
-			var threats := _enemies_near(game, pid, city.tile, 4)
-			if threats.is_empty() or s.map.grid.distance(u.tile, city.tile) > 6 or s.city_at(u.tile) != null:
+			var threats := _city_threats(game, city)
+			if threats.is_empty() or s.city_at(u.tile) != null \
+					or s.map.grid.distance(u.tile, city.tile) > int(game.data.const_value("ai_reinforcement_radius")):
 				continue
 			var e: Unit = threats[0]
 			var spot := _adjacent_free(game, u, e.tile)
@@ -1199,7 +1207,7 @@ static func _adjacent_free(game: Game, u: Unit, tile: int) -> int:
 	return best
 
 
-## Зачистка лагерей варваров в 8 клетках от своих городов: двумя свободными юнитами.
+## Два свободных отряда зачищают лагеря в радиусе разведки от своих городов.
 static func _clear_camps(game: Game, pid: int) -> void:
 	var s := game.state
 	var p := s.player(pid)
@@ -1215,7 +1223,7 @@ static func _clear_camps(game: Game, pid: int) -> void:
 		if not p.is_revealed(ct):
 			continue
 		var home := _nearest_own_city(game, pid, ct)
-		if home == null or s.map.grid.distance(home.tile, ct) > 8:
+		if home == null or s.map.grid.distance(home.tile, ct) > int(game.data.const_value("ai_explore_radius")):
 			continue
 		var free: Array[Unit] = []
 		for u in s.units_of(pid):

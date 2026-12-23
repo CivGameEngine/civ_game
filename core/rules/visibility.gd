@@ -38,6 +38,10 @@ static func visible_tiles(game: Game, from: int, sight: int) -> PackedInt32Array
 	return result
 
 
+static func has_line_of_sight(game: Game, from: int, to: int) -> bool:
+	return _line_clear(game, from, to, observer_height(game, from))
+
+
 static func _line_clear(game: Game, from: int, to: int, eye: int) -> bool:
 	var grid := game.state.map.grid
 	# Линия может проходить ровно по ребру — проверяем оба варианта округления.
@@ -53,7 +57,8 @@ static func _line_clear(game: Game, from: int, to: int, eye: int) -> bool:
 
 
 static func unit_sight(game: Game, unit: Unit) -> int:
-	return int(game.data.unit_def(unit.type).get("sight", game.data.const_value("unit_default_sight", 2)))
+	var base := int(game.data.unit_def(unit.type).get("sight", game.data.const_value("unit_default_sight")))
+	return base + Combat.promo_stat(game, unit, "sight", {})
 
 
 ## Полный пересчёт видимости игрока; разведанные клетки накапливаются.
@@ -76,12 +81,35 @@ static func recompute(game: Game, player_id: int) -> bool:
 				own.append(t)
 		eyes.append(own)
 	for tiles in eyes:
-		for t in tiles:
-			p.visible_count[t] += 1
-			if p.revealed[t] == Player.FOG_UNEXPLORED:
-				p.revealed[t] = Player.FOG_REVEALED
-				newly = true
-	# Встречи держав (ГДД 17.1): увидели чужой юнит или город.
+		if _add_vision(p, tiles):
+			newly = true
+	_check_contacts(game, p)
+	return newly
+
+
+## Внутри одного приказа меняется только обзор движущегося отряда.
+static func move_observer(game: Game, unit: Unit, from: int) -> bool:
+	var p := game.state.player(unit.owner)
+	var sight := unit_sight(game, unit)
+	for tile in visible_tiles(game, from, sight):
+		p.visible_count[tile] -= 1
+	var newly := _add_vision(p, visible_tiles(game, unit.tile, sight))
+	_check_contacts(game, p)
+	return newly
+
+
+static func _add_vision(p: Player, tiles: PackedInt32Array) -> bool:
+	var newly := false
+	for tile in tiles:
+		p.visible_count[tile] += 1
+		if not p.is_revealed(tile):
+			p.revealed[tile] = Player.FOG_REVEALED
+			newly = true
+	return newly
+
+
+static func _check_contacts(game: Game, p: Player) -> void:
+	var player_id := p.id
 	if not p.is_barbarian:
 		for id in game.state.units:
 			var u: Unit = game.state.units[id]
@@ -91,7 +119,6 @@ static func recompute(game: Game, player_id: int) -> bool:
 			var c: City = game.state.cities[cid]
 			if c.owner != player_id and p.is_visible(c.tile):
 				_meet(game, player_id, c.owner)
-	return newly
 
 
 static func _meet(game: Game, a: int, b: int) -> void:

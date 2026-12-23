@@ -155,7 +155,7 @@ static func tourism_per_turn(game: Game, pid: int) -> float:
 		amount += work_tourism(game, city)
 		amount += WonderRules.tourism(game, city)
 		amount += ParkRules.tourism(game, city)
-		for tile in game.state.map.grid.tiles_in_radius(city.tile, 3):
+		for tile in game.state.map.grid.tiles_in_radius(city.tile, CityRules.work_radius(game)):
 			if game.state.map.owner_city[tile] == city.id and game.state.map.improvement[tile] == "SEASIDE_RESORT" \
 					and game.state.map.pillaged[tile] == 0:
 				amount += appeal(game, tile) * float(game.data.culture_content.get("resort_tourism_per_appeal", 1))

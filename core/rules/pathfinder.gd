@@ -7,8 +7,7 @@ extends RefCounted
 ## Планирование идёт от лица владельца юнита: неразведанные клетки считаются
 ## проходимыми, учитываются только видимые чужие юниты.
 
-## Минимальная стоимость шага (железная дорога) — для допустимой эвристики.
-const MIN_STEP_COST := 0.25
+## Предельная длина планируемого маршрута.
 const MAX_TURNS := 60
 
 
@@ -31,11 +30,16 @@ static func find_path(game: Game, unit: Unit, target: int) -> Array[Step]:
 		return result
 	if me.is_revealed(target) and not Movement.can_stand(game, unit, target):
 		return result
-	var embarked_m := float(game.data.const_value("embark_moves", 2))
-	var fast_tech := str(game.data.const_value("embark_fast_tech", ""))
-	if fast_tech != "" and me.has_tech(fast_tech):
-		embarked_m += float(game.data.const_value("embark_fast_bonus", 2))
-	var key := maxf(Movement.max_land_moves(game, unit), embarked_m) + 1.0
+	if not Movement.occupancy_allows(game, unit, target, true, true):
+		return result
+	var key := maxf(Movement.max_land_moves(game, unit), Movement.embarked_moves(game, unit)) + 1.0
+	# До появления быстрых дорог путь по равнине даёт более точную нижнюю оценку.
+	var min_step := 1.0
+	var roads: Array = game.data.const_value("road_levels")
+	for level in roads.size():
+		var cost := float(roads[level]["cost"])
+		if cost < min_step and map.road.has(level + 1):
+			min_step = cost
 	# Лучшие (turns, moves) по клетке.
 	var best_turns := {}
 	var best_moves := {}
@@ -43,7 +47,7 @@ static func find_path(game: Game, unit: Unit, target: int) -> Array[Step]:
 	var open := _Heap.new()
 	best_turns[unit.tile] = 0
 	best_moves[unit.tile] = unit.moves_left
-	open.push(_h(map, unit.tile, target), unit.tile)
+	open.push(map.grid.distance(unit.tile, target) * min_step, unit.tile)
 	while not open.is_empty():
 		var cur: int = open.pop()
 		var t: int = best_turns[cur]
@@ -59,19 +63,29 @@ static func find_path(game: Game, unit: Unit, target: int) -> Array[Step]:
 			t += 1
 			m = Movement.max_moves_at(game, unit, cur)
 		for nb in map.grid.neighbors(cur):
+			if not _better(t, m, best_turns.get(nb, -1), best_moves.get(nb, 0.0)):
+				continue
 			var known := me.is_revealed(nb)
 			if not Movement.occupancy_allows(game, unit, nb, nb == target, true):
 				continue
+			var arrival := t
 			var left := Movement.moves_after_step(game, unit, cur, nb, m, known, true)
 			if left < 0.0:
+				# Можно закончить ход перед дорогой клеткой с неизрасходованными ОД.
+				var full := Movement.max_moves_at(game, unit, cur)
+				if m >= full or not Movement.occupancy_allows(game, unit, cur, true, true):
+					continue
+				left = Movement.moves_after_step(game, unit, cur, nb, full, known, true)
+				if left < 0.0:
+					continue
+				arrival += 1
+			if not _better(arrival, left, best_turns.get(nb, -1), best_moves.get(nb, 0.0)):
 				continue
-			if not _better(t, left, best_turns.get(nb, -1), best_moves.get(nb, 0.0)):
-				continue
-			best_turns[nb] = t
+			best_turns[nb] = arrival
 			best_moves[nb] = left
 			came_from[nb] = cur
-			var g := t * key + (key - 1.0 - left)
-			open.push(g + _h(map, nb, target), nb)
+			var g := arrival * key + (key - 1.0 - left)
+			open.push(g + map.grid.distance(nb, target) * min_step, nb)
 	if not came_from.has(target):
 		return result
 	var tiles: Array[int] = []
@@ -93,9 +107,6 @@ static func _better(t: int, m: float, bt: int, bm: float) -> bool:
 		return true
 	return t < bt or (t == bt and m > bm)
 
-
-static func _h(map: GameMap, a: int, b: int) -> float:
-	return map.grid.distance(a, b) * MIN_STEP_COST
 
 
 ## Двоичная куча (минимум по приоритету). При равенстве — меньший порядковый номер

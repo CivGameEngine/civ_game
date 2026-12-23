@@ -360,8 +360,10 @@ static func attack_error(game: Game, u: Unit, tile: int) -> String:
 		if unit_class(game, u) == "SIEGE" and u.moves_left < Movement.max_moves(game, u) \
 				and not has_flag(game, u, "attack_after_move"):
 			return "Осадный юнит не стреляет после движения"
-		if not Visibility.visible_tiles(game, u.tile, attack_range(game, u)).has(tile):
+		if not Visibility.has_line_of_sight(game, u.tile, tile):
 			return "Нет прямой видимости"
+		if dist > Visibility.unit_sight(game, u) and not game.state.player(u.owner).is_visible(tile):
+			return "Нужна разведка цели"
 	else:
 		if dist != 1:
 			return "Цель должна быть рядом"
@@ -692,6 +694,8 @@ static func city_attack_error(game: Game, city: City, tile: int) -> String:
 		return "Нет цели"
 	if not game.state.at_war(city.owner, t["unit"].owner):
 		return "Нужно объявить войну"
+	if not Visibility.has_line_of_sight(game, city.tile, tile):
+		return "Нет прямой видимости"
 	return ""
 
 
@@ -725,7 +729,7 @@ static func district_attack_error(game: Game, city: City, district_tile: int, ti
 		return "Нет цели"
 	if not game.state.at_war(city.owner, target["unit"].owner):
 		return "Нужно объявить войну"
-	if not Visibility.visible_tiles(game, district_tile, int(k(game, "city_ranged_range", 2))).has(tile):
+	if not game.state.player(city.owner).is_visible(tile) or not Visibility.has_line_of_sight(game, district_tile, tile):
 		return "Нет прямой видимости"
 	return ""
 

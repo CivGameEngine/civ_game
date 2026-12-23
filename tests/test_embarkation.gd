@@ -22,13 +22,13 @@ func test_unlocks_coast_ocean_and_embarked_speed() -> void:
 	check(not Movement.can_stand(g, warrior, ocean))
 	check_near(Movement.moves_after_step(g, warrior, start, coast, 2.0), 0.0)
 	warrior.tile = coast
-	check_near(Movement.max_moves(g, warrior), 2.0)
+	check_near(Movement.max_moves(g, warrior), 4.0)
 	player.known_techs["CARTOGRAPHY"] = true
 	check(Movement.can_stand(g, warrior, ocean))
 	player.known_techs["STEAM_POWER"] = true
-	check_near(Movement.max_moves(g, warrior), 4.0)
-	check_near(Movement.moves_after_step(g, warrior, coast, ocean, 4.0), 3.0)
-	check_near(Movement.max_moves_at(g, warrior, start), 2.0)
+	check_near(Movement.max_moves(g, warrior), 8.0)
+	check_near(Movement.moves_after_step(g, warrior, coast, ocean, 8.0), 7.0)
+	check_near(Movement.max_moves_at(g, warrior, start), 6.0)
 
 
 func test_city_and_harbor_crossings_preserve_moves() -> void:

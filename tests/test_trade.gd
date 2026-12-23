@@ -32,7 +32,8 @@ func test_route_income_roads_capacity_and_completion() -> void:
 	var turns := int(trader.trade_route["turns"])
 	check_eq(turns, 20)
 	TradeRules.advance(g, 0, [])
-	check(trader.tile != origin.tile)
+	check_eq(grid.distance(origin.tile, trader.tile), 2)
+	check(g.state.map.road[int(trader.trade_route["path"][1])] > 0, "дорога на промежуточной клетке")
 	check(g.state.map.road[trader.tile] > 0)
 	var restored := GameState.from_json(g.state.to_json(), g.data)
 	check(restored.to_json() == g.state.to_json(), "Действующий маршрут переживает сохранение")
@@ -81,17 +82,39 @@ func test_war_cancels_international_trade_and_barbarians_raid() -> void:
 
 
 func test_range_and_trade_post() -> void:
-	var g := blank_game(52, 12)
+	var g := blank_game(104, 12)
 	var grid := g.state.map.grid
 	var origin := CityRules.found_city(g, 0, grid.index_of(3, 5))
-	var post := CityRules.found_city(g, 0, grid.index_of(13, 5))
-	var target := CityRules.found_city(g, 0, grid.index_of(23, 5))
+	var post := CityRules.found_city(g, 0, grid.index_of(23, 5))
+	var target := CityRules.found_city(g, 0, grid.index_of(43, 5))
 	_reveal(g, 0)
 	check(TradeRules.plan(g, origin, target).is_empty())
 	post.trade_posts.append(0)
 	var route := TradeRules.plan(g, origin, target)
 	check(not route.is_empty())
 	check_eq(TradeRules.route_yields(g, route)["gold"], 1.0)
+
+
+func test_existing_route_keeps_its_pace() -> void:
+	var g := blank_game()
+	var grid := g.state.map.grid
+	var origin := CityRules.found_city(g, 0, grid.index_of(3, 5))
+	var destination := CityRules.found_city(g, 0, grid.index_of(11, 5))
+	var trader := _trader(g, origin)
+	_reveal(g, 0)
+	var route := TradeRules.plan(g, origin, destination)
+	route.erase("steps_per_turn")
+	route["turns"] = 32
+	route["elapsed"] = 3
+	trader.tile = route["path"][3]
+	TradeRules.start(trader, route, [])
+	var loaded := SaveLoad.from_dict(g.data, g.state.to_dict())
+	TradeRules.advance(loaded, 0, [])
+	check_eq(loaded.state.unit(trader.id).tile, route["path"][4])
+	for turn in 28:
+		TradeRules.advance(loaded, 0, [])
+	check_eq(loaded.state.unit(trader.id).tile, origin.tile)
+	check(loaded.state.unit(trader.id).trade_route.is_empty())
 
 
 func test_maritime_route() -> void:

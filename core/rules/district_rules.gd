@@ -125,8 +125,8 @@ static func placement_error(game: Game, city: City, type: String, tile: int) -> 
 	var pl: Dictionary = def.get("placement", {})
 	if map.owner_city[tile] != city.id:
 		return "Клетка должна принадлежать городу"
-	if map.grid.distance(city.tile, tile) > int(k(game, "city_work_radius", 3)):
-		return "Слишком далеко от центра (не дальше 3 клеток)"
+	if map.grid.distance(city.tile, tile) > CityRules.work_radius(game):
+		return "Слишком далеко от центра (до %d клеток)" % CityRules.work_radius(game)
 	if map.district[tile] != "" or map.is_mountain(tile):
 		return "Клетка занята"
 	if map.improvement[tile] == "NATIONAL_PARK":
@@ -255,7 +255,7 @@ static func valid_tiles(game: Game, city: City, type: String) -> Array[int]:
 	var result: Array[int] = []
 	if type_error(game, city, type) != "":
 		return result
-	for t in game.state.map.grid.tiles_in_radius(city.tile, int(k(game, "city_work_radius", 3))):
+	for t in game.state.map.grid.tiles_in_radius(city.tile, CityRules.work_radius(game)):
 		if placement_error(game, city, type, t) == "":
 			result.append(t)
 	return result

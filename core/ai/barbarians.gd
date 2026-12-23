@@ -172,7 +172,8 @@ static func take_turn(game: Game, events: Array) -> void:
 		if scout != null and int(camp["target"]) < 0:
 			for cid in s.cities:
 				var c: City = s.cities[cid]
-				if s.map.grid.distance(c.tile, scout.tile) <= 4:
+				if s.map.grid.distance(c.tile, scout.tile) <= Visibility.unit_sight(game, scout) \
+						and Visibility.has_line_of_sight(game, scout.tile, c.tile):
 					camp["target"] = c.tile
 					camp["spawned"] = 0
 					events.append({"type": "barbarian_raid", "camp": tile, "target": c.id})

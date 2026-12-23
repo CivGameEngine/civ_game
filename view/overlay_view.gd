@@ -82,7 +82,7 @@ func show_city(game: Game, city: City, cam_x: float) -> void:
 	if city.owner != game.state.current_player:
 		return
 	var treasury := game.state.player(city.owner).treasury
-	for t in game.state.map.grid.tiles_in_radius(city.tile, int(game.data.const_value("city_work_radius", 3))):
+	for t in game.state.map.grid.tiles_in_radius(city.tile, CityRules.work_radius(game)):
 		if game.state.map.owner_city[t] >= 0:
 			continue
 		var adjacent := false

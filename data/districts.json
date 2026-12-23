@@ -436,7 +436,7 @@
      "regional": {
       "production": 3
      },
-     "radius": 6,
+     "radius": 12,
      "specialist_slots": 1,
      "maintenance": 2
     },
@@ -456,21 +456,21 @@
      "name": "Промышленная зона IV · Угольная электростанция",
      "tech": "INDUSTRIALIZATION",
      "yields": {},
-     "power_plant": {"resource": "COAL", "per_resource": 4, "radius": 6},
+     "power_plant": {"resource": "COAL", "per_resource": 4, "radius": 12},
      "maintenance": 3
     },
     {
      "name": "Промышленная зона V · Нефтяная электростанция",
      "tech": "ELECTRICITY",
      "yields": {},
-     "power_plant": {"resource": "OIL", "per_resource": 4, "radius": 6},
+     "power_plant": {"resource": "OIL", "per_resource": 4, "radius": 12},
      "maintenance": 3
     },
     {
      "name": "Промышленная зона VI · Атомная электростанция",
      "tech": "NUCLEAR_FISSION",
      "yields": {},
-     "power_plant": {"resource": "URANIUM", "per_resource": 16, "radius": 6},
+     "power_plant": {"resource": "URANIUM", "per_resource": 16, "radius": 12},
      "maintenance": 3
     }
    ],
@@ -504,7 +504,7 @@
      "adjacency_mult": 1.0,
      "civic": "HUMANISM",
      "regional_amenities": 1,
-     "radius": 6,
+     "radius": 12,
      "specialist_slots": 1,
      "maintenance": 2,
      "yields": {}
@@ -514,7 +514,7 @@
      "adjacency_mult": 1.0,
      "civic": "PROFESSIONAL_SPORTS",
      "regional_amenities": 2,
-     "radius": 6,
+     "radius": 12,
      "power_demand": 2,
      "powered_amenities": 1,
      "specialist_slots": 1,
@@ -552,7 +552,7 @@
      "adjacency_mult": 1.0,
      "civic": "PROFESSIONAL_SPORTS",
      "regional_amenities": 1,
-     "radius": 6,
+     "radius": 12,
      "specialist_slots": 1,
      "maintenance": 2,
      "yields": {}

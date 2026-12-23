@@ -1462,13 +1462,13 @@ func show_unit(u: Unit) -> void:
 				int(u.trade_route["turns"]) - int(u.trade_route["elapsed"])], 0, Color.WHITE, true)
 			_label(_unit_box, _trade_yields_text(u.trade_route), 0, Color.WHITE, true)
 		return
-	var lines := ["Очки движения: %s / %s" % [_fmt(u.moves_left), _fmt(Movement.max_moves(game, u))]]
+	var lines := ["Движение %s / %s · Обзор %d" % [_fmt(u.moves_left), _fmt(Movement.max_moves(game, u)), Visibility.unit_sight(game, u)]]
 	if Movement.is_embarked(game, u):
 		lines.append("На воде · базовая оборона: %d" % Combat.embarked_defense(game, u))
 	if def.has("combat"):
 		var s := "Сила: %d" % def["combat"]
 		if def.has("ranged"):
-			s += " · дальний бой: %d (дальность %d)" % [def["ranged"], def.get("range", 1)]
+			s += " · дальний бой: %d (дальность %d)" % [def["ranged"], Combat.attack_range(game, u)]
 		lines.append(s)
 	if def.has("charges"):
 		lines.append("Заряды: %d" % u.charges)

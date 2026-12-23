@@ -35,12 +35,16 @@ static func max_moves(game: Game, unit: Unit) -> float:
 
 static func max_moves_at(game: Game, unit: Unit, tile: int) -> float:
 	if domain(game, unit) == "LAND" and game.state.map.is_water(tile):
-		var embarked := float(game.data.const_value("embark_moves", 2))
-		var fast_tech := str(game.data.const_value("embark_fast_tech", ""))
-		if fast_tech != "" and game.state.player(unit.owner).has_tech(fast_tech):
-			embarked += float(game.data.const_value("embark_fast_bonus", 2))
-		return embarked
+		return embarked_moves(game, unit)
 	return max_land_moves(game, unit)
+
+
+static func embarked_moves(game: Game, unit: Unit) -> float:
+	var moves := float(game.data.const_value("embark_moves"))
+	var fast_tech := str(game.data.const_value("embark_fast_tech"))
+	if game.state.player(unit.owner).has_tech(fast_tech):
+		moves += float(game.data.const_value("embark_fast_bonus"))
+	return moves
 
 
 static func max_land_moves(game: Game, unit: Unit) -> float:
@@ -219,14 +223,13 @@ static func moves_after_step(game: Game, unit: Unit, from: int, to: int, moves: 
 	var cost := step_cost(game, unit, from, to, known)
 	if cost == IMPASSABLE or moves <= 0.0:
 		return -1.0
-	var full := moves >= max_moves_at(game, unit, from)
-	var left: float
 	if cost == ALL_MOVES:
-		left = 0.0
-	elif moves >= cost or full:
-		left = maxf(0.0, moves - cost)
-	else:
-		return -1.0
+		return 0.0
+	if moves < cost:
+		return 0.0 if moves >= max_moves_at(game, unit, from) else -1.0
 	if known and in_enemy_zoc(game, unit, to, zoc_visible_only):
-		left = 0.0
-	return minf(left, max_moves_at(game, unit, to))
+		return 0.0
+	var left := moves - cost
+	if game.state.map.is_water(from) != game.state.map.is_water(to):
+		left = minf(left, max_moves_at(game, unit, to))
+	return left

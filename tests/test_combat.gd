@@ -73,6 +73,32 @@ func test_ranged_no_retaliation_and_kill() -> void:
 	check_eq(a.tile, grid.index_of(4, 6), "стрелок не двигается")
 
 
+func test_attack_ranges_on_fine_grid() -> void:
+	var g := blank_game(32, 16)
+	var grid := g.state.map.grid
+	g.state.set_war(0, 1, true)
+	var archer := g.state.add_unit(0, "ARCHER", grid.index_of(30, 7))
+	archer.moves_left = Movement.max_moves(g, archer)
+	var target := g.state.add_unit(1, "WARRIOR", grid.index_of(2, 7))
+	Visibility.recompute(g, 0)
+	check_eq(Combat.attack_range(g, archer), 4)
+	check_eq(Combat.attack_error(g, archer, target.tile), "")
+	g.state.map.relief[grid.index_of(0, 7)] = GameMap.RELIEF_MOUNTAIN
+	check(Combat.attack_error(g, archer, target.tile) != "")
+	g.state.map.relief[grid.index_of(0, 7)] = GameMap.RELIEF_FLAT
+	target.tile = grid.index_of(3, 7)
+	check_eq(Combat.attack_error(g, archer, target.tile), "Цель вне дальности")
+	archer.promotions.append("EXPERT_MARKSMAN")
+	check_eq(Combat.attack_range(g, archer), 5)
+	check_eq(Combat.attack_error(g, archer, target.tile), "Нужна разведка цели")
+	var horse := g.state.add_unit(0, "HORSEMAN", grid.index_of(1, 7))
+	horse.moves_left = Movement.max_moves(g, horse)
+	check_near(horse.moves_left, 8.0)
+	Visibility.recompute(g, 0)
+	check_eq(Combat.attack_error(g, archer, target.tile), "")
+	check_eq(Combat.attack_error(g, horse, target.tile), "Цель должна быть рядом")
+
+
 func test_terrain_and_fortify_mods() -> void:
 	var r := _war_game()
 	var g: Game = r[0]
@@ -126,7 +152,7 @@ func test_roman_road() -> void:
 	var g: Game = r[0]
 	var grid: HexGrid = r[1]
 	var u := g.state.add_unit(0, "WARRIOR", grid.index_of(5, 6))
-	u.moves_left = 2.0
+	u.moves_left = Movement.max_moves(g, u)
 	g.apply_action({"type": "build_road", "unit": u.id})
 	check_eq(g.state.map.road[u.tile], 1)
 	check_near(u.moves_left, 0.0, 1e-6, "вместо движения")

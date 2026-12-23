@@ -62,8 +62,8 @@ static func placement_error(game: Game, city: City, id: String, tile: int) -> St
 	if err != "":
 		return err
 	var map := game.state.map
-	if map.owner_city[tile] != city.id or map.grid.distance(city.tile, tile) > 3:
-		return "Клетка должна принадлежать городу в радиусе трёх клеток"
+	if map.owner_city[tile] != city.id or map.grid.distance(city.tile, tile) > CityRules.work_radius(game):
+		return "Нужна своя клетка в радиусе %d клеток от центра" % CityRules.work_radius(game)
 	if map.is_water(tile) or map.is_mountain(tile) or map.district[tile] != "" or map.improvement[tile] != "":
 		return "Нужна свободная клетка суши без района и улучшения"
 	if map.resource[tile] != "":
@@ -84,7 +84,7 @@ static func placement_error(game: Game, city: City, id: String, tile: int) -> St
 
 static func valid_tiles(game: Game, city: City, id: String) -> Array[int]:
 	var result: Array[int] = []
-	for tile in game.state.map.grid.tiles_in_radius(city.tile, 3):
+	for tile in game.state.map.grid.tiles_in_radius(city.tile, CityRules.work_radius(game)):
 		if placement_error(game, city, id, tile) == "":
 			result.append(tile)
 	return result

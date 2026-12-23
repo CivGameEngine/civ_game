@@ -46,7 +46,44 @@ func test_fog_reveal_accumulates() -> void:
 	g.apply_action({"type": "move_unit", "unit": u.id, "target": grid.index_of(6, 6)})
 	check(p.is_revealed(grid.index_of(8, 6)))
 	check(p.is_revealed(grid.index_of(3, 6)), "пройденное остаётся разведанным")
-	check(not p.is_visible(grid.index_of(1, 6)), "но уже не видно")
+	check(not p.is_visible(grid.index_of(0, 6)), "но уже не видно")
+
+
+func test_moving_sight_matches_full_recompute() -> void:
+	var g := blank_game(36, 16)
+	var grid := g.state.map.grid
+	var p := g.state.player(0)
+	var scout := g.state.add_unit(0, "SCOUT", grid.index_of(32, 7))
+	scout.moves_left = Movement.max_moves(g, scout)
+	CityRules.found_city(g, 0, grid.index_of(32, 8))
+	g.state.add_unit(0, "ARCHER", grid.index_of(2, 8))
+	g.state.map.feature[grid.index_of(0, 6)] = "WOODS"
+	Visibility.recompute(g, 0)
+	var goal := grid.index_of(3, 7)
+	g.apply_action({"type": "move_unit", "unit": scout.id, "target": goal})
+	check_eq(scout.tile, goal)
+	var counts := p.visible_count.duplicate()
+	check(not Visibility.recompute(g, 0))
+	check_eq(p.visible_count, counts, "Обзор города и отрядов совпадает после перехода через край карты")
+
+
+func test_scout_promotion_updates_visibility_immediately() -> void:
+	var g := blank_game(32, 16)
+	var grid := g.state.map.grid
+	var scout := g.state.add_unit(0, "SCOUT", grid.index_of(1, 7))
+	scout.moves_left = Movement.max_moves(g, scout)
+	check_near(scout.moves_left, 7.0)
+	scout.promotions.append("RANGER_PROMO")
+	scout.level = 1
+	scout.xp = Combat.xp_for_level(2)
+	Visibility.recompute(g, 0)
+	var player := g.state.player(0)
+	check(player.is_visible(grid.index_of(28, 7)))
+	check(not player.is_visible(grid.index_of(27, 7)))
+	g.apply_action({"type": "promote", "unit": scout.id, "promotion": "SENTRY"})
+	check_eq(Visibility.unit_sight(g, scout), 6)
+	check(player.is_visible(grid.index_of(27, 7)))
+	check(not player.is_visible(grid.index_of(26, 7)))
 
 
 func test_save_load_roundtrip() -> void:
